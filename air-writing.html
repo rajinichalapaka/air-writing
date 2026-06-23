@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Air Writing ✍️</title>
+
+<!-- CONFIRMED WORKING CDN — do NOT change these URLs -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0d0d1a;
+  color: #fff;
+  font-family: 'Segoe UI', sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+h1 {
+  margin: 20px 0 4px;
+  font-size: 1.9rem;
+  background: linear-gradient(90deg,#a78bfa,#38bdf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.subtitle {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin-bottom: 14px;
+}
+
+/* ── Toolbar ── */
+#toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 12px;
+  padding: 0 12px;
+}
+
+button {
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1.5px solid #1e293b;
+  background: #12121e;
+  color: #e2e8f0;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+button:hover { background: #1e1e34; border-color: #7c3aed; }
+button#startBtn { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+button#startBtn:hover { background: #6d28d9; }
+button#startBtn:disabled { opacity: 0.5; cursor: default; }
+
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #12121e;
+  border: 1.5px solid #1e293b;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.dot {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: transform 0.12s;
+}
+.dot:hover { transform: scale(1.2); }
+.dot.active { border-color: #fff; transform: scale(1.15); }
+
+select {
+  background: #12121e;
+  color: #e2e8f0;
+  border: 1.5px solid #1e293b;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.83rem;
+  cursor: pointer;
+}
+select option { background: #1e1e34; }
+
+/* ── Video + Canvas stacked ── */
+#stage {
+  position: relative;
+  width: min(640px, 96vw);
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid #1e293b;
+  background: #000;
+  box-shadow: 0 0 40px #7c3aed22;
+}
+
+/* Video is hidden — we only show canvas output */
+#inputVideo {
+  position: absolute;
+  width: 1px; height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* outputCanvas shows mirrored video + drawing */
+#outputCanvas {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+}
+
+/* ── Status ── */
+#status {
+  margin: 10px 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  background: #12121e;
+  border: 1.5px solid #1e293b;
+  border-radius: 20px;
+  padding: 6px 16px;
+  color: #94a3b8;
+}
+#dot {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: #334155;
+  flex-shrink: 0;
+}
+#dot.green  { background: #22c55e; box-shadow: 0 0 6px #22c55e88; }
+#dot.purple { background: #a78bfa; box-shadow: 0 0 6px #a78bfa88; }
+
+/* ── Tips row ── */
+#tips {
+  display: flex; flex-wrap: wrap;
+  gap: 8px; justify-content: center;
+  padding: 0 12px 24px;
+  max-width: 640px;
+}
+.tip {
+  font-size: 0.74rem;
+  color: #475569;
+  background: #12121e;
+  border: 1px solid #1e293b;
+  border-radius: 16px;
+  padding: 4px 12px;
+}
+.tip b { color: #a78bfa; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>✍️ Air Writing</h1>
+<p class="subtitle">Write in the air with your finger — AI tracks your hand in real time</p>
+
+<div id="toolbar">
+  <button id="startBtn">📷 Start Camera</button>
+  <button id="clearBtn">🗑 Clear</button>
+
+  <div class="swatches" id="swatches">
+    <span style="font-size:0.75rem;color:#64748b">Color:</span>
+    <div class="dot active" style="background:#a78bfa" data-c="#a78bfa"></div>
+    <div class="dot" style="background:#38bdf8" data-c="#38bdf8"></div>
+    <div class="dot" style="background:#f472b6" data-c="#f472b6"></div>
+    <div class="dot" style="background:#4ade80" data-c="#4ade80"></div>
+    <div class="dot" style="background:#fbbf24" data-c="#fbbf24"></div>
+    <div class="dot" style="background:#f87171" data-c="#f87171"></div>
+    <div class="dot" style="background:#ffffff" data-c="#ffffff"></div>
+    <input type="color" id="customColor" value="#a78bfa" title="Custom" style="width:28px;height:28px;border-radius:50%;border:2px solid #334155;padding:2px;background:#0d0d1a;cursor:pointer"/>
+  </div>
+
+  <select id="brush">
+    <option value="3">✏ Thin</option>
+    <option value="6" selected>🖊 Medium</option>
+    <option value="12">🖌 Thick</option>
+    <option value="20">🖍 Bold</option>
+  </select>
+</div>
+
+<!-- Stage: hidden video + visible canvas -->
+<div id="stage">
+  <video id="inputVideo" playsinline autoplay muted></video>
+  <canvas id="outputCanvas" width="640" height="480"></canvas>
+</div>
+
+<div id="status">
+  <div id="dot"></div>
+  <span id="statusTxt">Click "Start Camera" to begin</span>
+</div>
+
+<div id="tips">
+  <div class="tip"><b>☝️ Index finger UP</b> = pen draws</div>
+  <div class="tip"><b>✊ Curl finger DOWN</b> = pen lifts</div>
+  <div class="tip"><b>💡 Tip:</b> Use bright lighting</div>
+  <div class="tip"><b>📏 Distance:</b> 40–70 cm from cam</div>
+  <div class="tip"><b>🌐 Browser:</b> Use Chrome or Edge</div>
+</div>
+
+<script>
+// ── Elements
+const video      = document.getElementById('inputVideo');
+const canvas     = document.getElementById('outputCanvas');
+const ctx        = canvas.getContext('2d');
+const startBtn   = document.getElementById('startBtn');
+const clearBtn   = document.getElementById('clearBtn');
+const brushSel   = document.getElementById('brush');
+const customClr  = document.getElementById('customColor');
+const dotEl      = document.getElementById('dot');
+const statusTxt  = document.getElementById('statusTxt');
+
+// ── Drawing state
+let color   = '#a78bfa';
+let prevX   = null;
+let prevY   = null;
+let strokes = []; // {x1,y1,x2,y2,c,w} for redraw after clear
+
+// ── Color swatches
+document.querySelectorAll('.dot').forEach(d => {
+  d.addEventListener('click', () => {
+    document.querySelectorAll('.dot').forEach(x => x.classList.remove('active'));
+    d.classList.add('active');
+    color = d.dataset.c;
+    customClr.value = color;
+  });
+});
+customClr.addEventListener('input', () => {
+  document.querySelectorAll('.dot').forEach(x => x.classList.remove('active'));
+  color = customClr.value;
+});
+
+clearBtn.addEventListener('click', () => {
+  strokes = [];
+  redrawAll();
+});
+
+// ── Status helper
+function setStatus(txt, state) {
+  statusTxt.textContent = txt;
+  dotEl.className = state || '';
+}
+
+// ── Redraw: composites camera frame + strokes
+// We draw into the canvas inside onResults, so clear just resets strokes array
+function redrawAll() {
+  // strokes cleared — next frame from MediaPipe will paint fresh
+}
+
+// ── Gesture: index finger up = pen down
+function isPenDown(lm) {
+  // Index tip (8) above Index PIP (6) = finger raised
+  const indexUp  = lm[8].y  < lm[6].y;
+  // Middle (12) below PIP (10) = curled
+  const midDown  = lm[12].y > lm[10].y;
+  return indexUp && midDown;
+}
+
+// ── Main MediaPipe setup
+function startCamera() {
+  startBtn.disabled = true;
+  startBtn.textContent = '⏳ Starting…';
+  setStatus('Loading AI hand model… (first time takes ~5 seconds)', '');
+
+  const hands = new Hands({
+    locateFile: file =>
+      `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+  });
+
+  hands.setOptions({
+    maxNumHands: 1,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.6
+  });
+
+  hands.onResults(results => {
+    const W = canvas.width;
+    const H = canvas.height;
+
+    // 1. Draw mirrored camera frame
+    ctx.save();
+    ctx.scale(-1, 1);
+    ctx.drawImage(results.image, -W, 0, W, H);
+    ctx.restore();
+
+    // 2. Redraw all saved strokes on top
+    for (const s of strokes) {
+      drawLine(s.x1, s.y1, s.x2, s.y2, s.c, s.w);
+    }
+
+    // 3. Handle hand
+    if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+      prevX = null; prevY = null;
+      setStatus('✋ Show your hand to the camera', 'green');
+      return;
+    }
+
+    const lm  = results.multiHandLandmarks[0];
+    const tip = lm[8]; // index fingertip
+
+    // Mirror X because we flipped the video
+    const x = (1 - tip.x) * W;
+    const y = tip.y * H;
+
+    // Draw fingertip dot always
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const penDown = isPenDown(lm);
+
+    if (penDown) {
+      setStatus('✏️ Drawing…', 'purple');
+      if (prevX !== null) {
+        const w = parseInt(brushSel.value);
+        drawLine(prevX, prevY, x, y, color, w);
+        strokes.push({ x1: prevX, y1: prevY, x2: x, y2: y, c: color, w });
+      }
+      prevX = x; prevY = y;
+    } else {
+      setStatus('☝️ Index finger UP to draw · Curl DOWN to lift pen', 'green');
+      prevX = null; prevY = null;
+    }
+  });
+
+  // Get webcam then feed to MediaPipe
+  navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false })
+    .then(stream => {
+      video.srcObject = stream;
+      video.onloadedmetadata = () => {
+        video.play();
+
+        // Sync canvas to video size
+        canvas.width  = video.videoWidth  || 640;
+        canvas.height = video.videoHeight || 480;
+
+        startBtn.textContent = '📷 Camera On';
+        setStatus('🔍 Hand tracking active — show your hand!', 'green');
+
+        // Use requestAnimationFrame loop to feed frames (more reliable than Camera util)
+        async function loop() {
+          if (!video.paused && !video.ended) {
+            await hands.send({ image: video });
+          }
+          requestAnimationFrame(loop);
+        }
+        loop();
+      };
+    })
+    .catch(err => {
+      startBtn.disabled = false;
+      startBtn.textContent = '📷 Start Camera';
+      setStatus('❌ Camera blocked — please allow camera access in your browser', '');
+      console.error('Camera error:', err);
+      alert('Camera access was denied.\n\nPlease:\n1. Click the camera icon in your browser address bar\n2. Allow camera access\n3. Refresh the page and try again');
+    });
+}
+
+function drawLine(x1, y1, x2, y2, c, w) {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = c;
+  ctx.lineWidth   = w;
+  ctx.lineCap     = 'round';
+  ctx.lineJoin    = 'round';
+  ctx.shadowBlur  = 6;
+  ctx.shadowColor = c;
+  ctx.stroke();
+  ctx.shadowBlur  = 0;
+}
+
+startBtn.addEventListener('click', startCamera);
+</script>
+</body>
+</html>
